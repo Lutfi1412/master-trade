@@ -19,4 +19,4 @@ captures
 node_modules/
 .reference/
 .verification/
-task/
+Task/
