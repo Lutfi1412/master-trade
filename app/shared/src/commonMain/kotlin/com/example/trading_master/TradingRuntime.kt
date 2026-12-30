@@ -39,15 +39,12 @@ object TradingRuntime {
     private var storageHealthy = true
     private var resumeWhenLive = false
 
-    // Called only by Android's restarted foreground service, after crash recovery.
-    fun resumeMonitoring() {
-        if (!blocked) resumeWhenLive = true
-    }
+    val live get() = ledger.fresh(now) && connection.startsWith("LIVE")
 
     suspend fun boot() {
         if (booted) return
         booted = true
-        if (!platformInstallLifecycle { stop("TAB DITUTUP · HARGA TERAKHIR") }) {
+        if (!platformInstallLifecycle { save() }) {
             blocked = true
             connection = "Wallet terkunci di tab lain atau Web Locks tidak tersedia. Tutup tab lain, gunakan browser modern di localhost/HTTPS, lalu muat ulang."
             return
@@ -58,12 +55,8 @@ object TradingRuntime {
                 val restored = json.decodeFromString<TradingState>(saved)
                 require(restored.schema == 1) { "Versi data tidak didukung." }
                 SignalRuntime.restore(restored.signals)
-                // Do not let stale open positions resume after a process crash or reload.
-                val recovery = TradingEngine(restored)
-                val hadPositions = restored.positions.isNotEmpty()
-                recovery.recover(now)
-                replace(recovery.state)
-                if (hadPositions) message = "Sesi terputus: posisi ditutup memakai snapshot harga terakhir yang tersimpan."
+                replace(restored)
+                resumeWhenLive = restored.running
             }
         } catch (e: Exception) {
             blocked = true
@@ -75,7 +68,6 @@ object TradingRuntime {
             while (isActive) {
                 delay(1000)
                 now = platformNow()
-                if (state.running && !ledger.fresh(now)) interruptFeed("FEED TERPUTUS · HARGA TERAKHIR")
                 if (now - lastSave >= 5000) publish(true)
             }
         }
@@ -94,7 +86,7 @@ object TradingRuntime {
             } catch (e: Exception) {
                 storageHealthy = false
                 resumeWhenLive = false
-                ledger.stop(platformNow(), "PENYIMPANAN GAGAL")
+                ledger.stop()
                 SignalRuntime.stop()
                 state = ledger.state.copy(signals = SignalRuntime.state)
                 platformBackground(false)
@@ -123,23 +115,17 @@ object TradingRuntime {
             action { start(platformNow()) }
             if (state.running) {
                 try { platformBackground(true); SignalRuntime.start() }
-                catch (e: Exception) { stop("LAYANAN LATAR GAGAL"); message = e.message }
+                catch (e: Exception) { stop(); message = e.message }
             }
         }
     }
-    fun stop(reason: String = "SISTEM OFF") {
+    fun stop() {
         resumeWhenLive = false
         if (blocked) return
-        ledger.stop(platformNow(), reason)
+        ledger.stop()
         SignalRuntime.stop()
         publish(true)
         platformBackground(false)
-    }
-
-    private fun interruptFeed(reason: String) {
-        if (state.positions.isEmpty()) return
-        ledger.interruptFeed(platformNow(), reason)
-        publish(true)
     }
 
     private suspend fun feed() {
@@ -168,17 +154,14 @@ object TradingRuntime {
                             val eventTime = data["E"]?.jsonPrimitive?.longOrNull ?: continue
                             val time = platformNow()
                             if (time - eventTime !in -5000..15_000) continue
+                            if (!price.isFinite() || price <= 0) continue
                             receivedAt = time
-                            if (ledger.state.running && !ledger.fresh(time)) interruptFeed("JEDA FEED · HARGA TERAKHIR")
+                            now = time
                             val closedBefore = ledger.state.closed.size
                             ledger.tick(price, time)
                             if (resumeWhenLive && ledger.fresh(time)) {
                                 resumeWhenLive = false
-                                if (!state.running && state.initialized && storageHealthy && !blocked) {
-                                    ledger.start(time)
-                                    publish(true)
-                                    if (state.running) SignalRuntime.start()
-                                }
+                                if (state.running && storageHealthy) SignalRuntime.start()
                             }
                             if (time - lastUi >= 250 || closedBefore != ledger.state.closed.size) {
                                 publish(closedBefore != ledger.state.closed.size)
@@ -192,7 +175,8 @@ object TradingRuntime {
             } catch (e: Exception) {
                 if (!currentCoroutineContext().isActive) throw e
             }
-            if (state.running) interruptFeed("FEED TERPUTUS · HARGA TERAKHIR")
+            ledger.interruptFeed()
+            save()
             connection = "Feed terputus · mencoba lagi ${retry / 1000} dtk"
             delay(retry)
             retry = (retry * 2).coerceAtMost(30_000)

@@ -1,4 +1,4 @@
-﻿@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.example.trading_master
 
 import androidx.compose.foundation.*
@@ -26,7 +26,7 @@ import androidx.compose.ui.unit.sp
         val p = previewPosition(s, quote.getOrThrow(), side, lev)
         resolveLevels(p, roiMode, optional(tp), optional(sl))
     }
-    val fresh = s.price > 0 && TradingRuntime.now - s.tickAt <= 15_000
+    val fresh = TradingRuntime.live
     val affordable = quote.getOrNull()?.remaining?.let { it >= -1e-7 } ?: false
     FormDialog("Buka entry · SOL / USDT", "Buka ${side.name}", dismiss, confirm = {
         TradingRuntime.action {

@@ -1,4 +1,4 @@
-﻿@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.example.trading_master
 
 import androidx.compose.foundation.*
@@ -174,7 +174,7 @@ internal fun optional(value: String) = if (value.isBlank()) null else parse(valu
         Text("SOL / USDT", Modifier.weight(1f), fontWeight = FontWeight.Bold); StatusPill("FUTURES", Accent)
     }
     Text(if (s.price > 0) usd(s.price, 3) else "Menunggu harga…", fontSize = 30.sp, fontFamily = FontFamily.Monospace)
-    val live = s.price > 0 && TradingRuntime.now - s.tickAt <= 15_000
+    val live = TradingRuntime.live
     Text(if (!live && s.tickAt > 0) "Harga terakhir · feed belum live" else TradingRuntime.connection,
         color = if (live) Up else Accent, fontSize = 12.sp)
     Text(if (s.tickAt > 0) "Tick terakhir ${platformTime(s.tickAt, true)}" else "Feed publik, tanpa API key", color = Muted, fontSize = 11.sp)
@@ -279,7 +279,7 @@ internal fun optional(value: String) = if (value.isBlank()) null else parse(valu
                 if (index == 0) Field(entry, "Biaya entry (%)", { entry = it }) else Field(close, "Biaya close (%)", { close = it })
             }
             Field(fx, "Kurs Rp per USDT", { fx = it }, rupiah = true)
-            Text("Tanpa funding, slippage, atau maintenance margin Binance. Margin habis ditutup otomatis. ROI memakai margin + biaya entry.", color = Muted, fontSize = 11.sp)
+            Text("Tanpa funding, slippage, atau maintenance margin Binance. TP/SL memakai level terpasang. Margin habis saat pemantauan aktif menutup posisi. ROI memakai margin + biaya entry.", color = Muted, fontSize = 11.sp)
     }
 }
 @Composable private fun LevelsDialog(p: Position, dismiss: () -> Unit) {

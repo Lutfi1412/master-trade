@@ -1,4 +1,4 @@
-﻿# Tradingmaster
+# Tradingmaster
 
 Simulator trading manual **SOLUSDT** untuk **Android dan web**, dibangun dengan Kotlin Multiplatform dan Compose Multiplatform. Harga berasal langsung dari WebSocket publik Binance USDⓈ-M Futures. Saldo, posisi, grafik, dan riwayat disimpan di perangkat masing-masing. Tidak ada backend aplikasi, akun exchange, API key, model prediksi, atau order uang sungguhan.
 
@@ -6,7 +6,7 @@ Refaktor konsep dari [Lutfi1412/simulasi-project](https://github.com/Lutfi1412/s
 
 ## Task 3 · modul Signal
 
-Modul Signal memakai logika bersama Kotlin Multiplatform untuk Android dan web, dipindahkan dari [mining-trade](https://github.com/Lutfi1412/mining-trade) commit `ba374f276d4b2baf369d276487dfd0cd9d694ae0`. Home berisi simulasi; Signal berisi dashboard arus transaksi, log aktivitas, analisis, dan pengaturan. Android memakai bottom navigation, web memakai sidebar. Tombol ON/OFF global tetap terlihat pada navbar atas. ON mengikuti prasyarat simulasi: isi saldo dan tunggu harga SOL live. OFF menghentikan signal dan menutup posisi virtual. Signal tidak membuka posisi otomatis.
+Modul Signal memakai logika bersama Kotlin Multiplatform untuk Android dan web, dipindahkan dari [mining-trade](https://github.com/Lutfi1412/mining-trade) commit `ba374f276d4b2baf369d276487dfd0cd9d694ae0`. Home berisi simulasi; Signal berisi dashboard arus transaksi, log aktivitas, analisis, dan pengaturan. Android memakai bottom navigation, web memakai sidebar. Tombol ON/OFF global tetap terlihat pada navbar atas. ON mengikuti prasyarat simulasi: isi saldo dan tunggu harga SOL live. OFF menghentikan signal dan menjeda pemantauan posisi virtual. Signal tidak membuka posisi otomatis.
 
 - Bawaan BTCUSDT dan SOLUSDT, masing-masing Future dan Trade/spot: delapan aturan BUY/SELL. Sumber dapat dipilih Binance langsung atau WebSocket server sendiri dengan format snapshot referensi. Binance memakai isi awal REST dan WebSocket, digabung dalam buffer terbaru dahulu; pembaruan signal paling sering setiap 200 ms.
 - Dominasi berdasarkan **nilai USDT** BUY/(BUY+SELL), bukan jumlah transaksi. Bawaan minimum 88%, 15 pembaruan berbeda berturut-turut, cooldown 60 detik per simbol/pasar/sisi. Perubahan ambang mereset streak; reconnect memulai jendela baru agar data sebelum putus tidak ikut streak berikutnya.
@@ -25,7 +25,7 @@ Verifikasi task 3: `:core:jvmTest`, `:app:androidApp:assembleDebug`, dan `:app:w
 - Banyak posisi LONG / SHORT sekaligus, termasuk posisi berlawanan arah.
 - Entry dalam dolar (USDT, ditampilkan sebagai $), dengan dasar **modal asli sebelum leverage** atau **nilai posisi sesudah leverage**; masing-masing mendukung nominal atau persentase saldo tersedia, leverage 1–125x.
 - TP / SL opsional dalam **harga SOL** atau **persentase profit/rugi bersih (ROI)**, dapat diubah atau dihapus setelah entry.
-- Close per posisi, close semua, atau OFF untuk menyelesaikan semua posisi.
+- Tutup satu posisi atau semua posisi secara manual. OFF menyimpan posisi terbuka.
 - Card memuat harga masuk, harga terbaru, sisi, margin, leverage, kuantitas SOL, jam masuk, durasi menit, P&L dolar, ROI, biaya dolar, dan grafik posisi dalam dolar.
 - Grafik posisi dengan titik inspeksi bercahaya dan tooltip waktu, harga SOL, P&L dolar, dan ROI. Ketuk / klik untuk memilih sampel; pinch untuk zoom, drag untuk geser. Tombol X±, Y±, pan empat arah, dan Reset juga tersedia untuk mouse maupun sentuhan.
 - Grafik ekuitas untuk 48 jam terakhir, dengan sumbu waktu kelipatan 20 menit (interval diperbesar ketika rentangnya panjang).
@@ -95,7 +95,7 @@ Jika perangkat sudah tersambung dan USB debugging aktif:
 .\gradlew.bat :app:androidApp:installDebug
 ```
 
-Service aktif saat simulasi ON; notifikasi menyediakan **Matikan & close semua**. Menekan Home atau memindahkan activity ke latar tidak mematikan simulasi. Menghapus activity dari recent apps biasanya mempertahankan service, tetapi perilaku OEM bisa berbeda. Service memakai `START_STICKY`: ketika Android menjalankannya kembali setelah proses dihentikan sistem, storage diinisialisasi tanpa activity, posisi lama direkonsiliasi menggunakan snapshot terakhir, lalu pemantauan dilanjutkan setelah feed segar. OFF eksplisit membatalkan pemulihan. Restart tetap bergantung pada Android/vendor; force-stop dan reboot tidak memulai service otomatis.
+Service aktif saat simulasi ON; notifikasi menyediakan **Matikan & simpan posisi**. Menekan Home atau memindahkan activity ke latar tidak mematikan simulasi. Menghapus activity dari recent apps biasanya mempertahankan service, tetapi perilaku OEM bisa berbeda. Service memakai `START_STICKY`: ketika Android menjalankannya kembali setelah proses dihentikan sistem, storage diinisialisasi tanpa activity, posisi terbuka dipulihkan dan pemantauan dilanjutkan setelah feed segar. OFF eksplisit membatalkan pemulihan. Restart tetap bergantung pada Android/vendor; force-stop dan reboot tidak memulai service otomatis.
 
 Untuk durasi panjang, pilih penggunaan baterai **Tidak dibatasi / Unrestricted**, izinkan aktivitas latar dan autostart jika tersedia, dan matikan **Jeda aktivitas aplikasi jika tak dipakai**. Pengaturan terakhir benar untuk kebutuhan ini, tetapi bukan pengganti pengecualian optimasi baterai/Doze. Izinkan notifikasi untuk memantau service. Uji di HP: ON → Home → layar mati setidaknya 60–90 menit → periksa feed/signal terbaru; putuskan internet sebentar lalu sambungkan lagi untuk memastikan sistem tetap ON dan feed pulih. Pengujian perangkat fisik diperlukan karena pembatasan vendor berbeda-beda.
 
@@ -113,7 +113,7 @@ Service memakai tipe `specialUse` karena tugasnya pemantauan simulasi lokal yang
 8. Pilih **Harga SOL** untuk TP/SL dalam USDT per SOL, atau **Profit / rugi %**. Dalam mode persen, isi angka positif: profit 20 berarti target **+20% ROI bersih**, rugi 10 berarti batas **−10% ROI bersih**. ROI mengacu modal + entry fee, setelah estimasi close fee. Jadi ini bukan persentase perubahan harga SOL. Batas rugi harus lebih dari 0 dan kurang dari 100%.
 9. Target persen dikonversi menjadi harga SOL tetap saat entry atau perubahan TP/SL, memakai leverage dan biaya posisi tersebut. Kartu posisi memperlihatkan harga target dan ROI-nya. Harga yang sudah terlewati akan ditolak; batas rugi yang lebih kecil dari biaya dua sisi juga dapat sudah terlewati saat entry. Berpindah mode harga/persen mengosongkan kedua field untuk mencegah angka diterapkan dalam satuan yang salah.
 10. Pantau setiap kartu dan grafik. Posisi, riwayat trading, fee, seluruh grafik, dan tooltip menggunakan dolar. Marker bercahaya menunjukkan titik yang bisa diperiksa; zoom memperlihatkan lebih banyak titik pada data padat.
-11. **Matikan & tutup posisi** menutup semua dan mengubah sistem ke OFF. Harga publik tetap ditampilkan ketika OFF.
+11. **OFF** menjeda pemantauan dan menyimpan posisi. Harga publik tetap ditampilkan. Saat ON, sistem memeriksa TP / SL dengan harga live terbaru.
 12. **Ganti saldo** memulai sesi baru. **Riwayat saldo** mempertahankan input, hasil akhir, dan untung/rugi dalam Rupiah; jurnal trading yang dibuka di dalam arsip tetap dolar.
 
 Input dolar dan persen menerima titik atau koma sebagai desimal, tanpa pemisah ribuan. Tampilan angka menggunakan format Indonesia: titik untuk ribuan dan koma untuk desimal. Simbol $ mengacu USDT (≈ USD), bukan feed kurs USD terpisah. Seluruh P&L sudah memperhitungkan entry fee dan estimasi close fee; close akhir memakai harga tick terakhir saat dieksekusi.
@@ -143,7 +143,7 @@ Contoh: saldo Rp1.000.000, LONG margin Rp100.000, 10x, entry SOL 100 USDT, kurs 
 
 Tampilan dolar posisi diperoleh dari nilai ledger dibagi kurs yang dibekukan pada entry. General memakai kurs pengaturan saat ini untuk konversi kecil. Arsip sesi baru menyimpan kurs saat pengarsipan agar grafik dolarnya tetap konsisten. Arsip lama yang belum menyimpan kurs memakai kurs pengaturan saat ditampilkan. Tidak ada konversi ulang / penghapusan wallet lama.
 
-Model memakai **isolated margin sederhana**: ketika gross dikurangi estimasi close fee mencapai minus margin, posisi ditutup dengan alasan `MARGIN HABIS`. Kerugian settlement dibatasi sebesar margin; entry fee tetap terpakai. Ini bukan replikasi mesin likuidasi Binance: maintenance margin tier, funding, slippage, order book, mark-price liquidation, dan diskon VIP / BNB belum dimodelkan. TP / SL dieksekusi pada **harga tick yang diamati**, sehingga lompatan harga dapat menghasilkan eksekusi melewati level input.
+Model memakai **isolated margin sederhana**: ketika gross dikurangi estimasi close fee mencapai minus margin selama pemantauan berkelanjutan, posisi ditutup dengan alasan `MARGIN HABIS`. Kerugian settlement dibatasi sebesar margin; entry fee tetap terpakai. Ini bukan replikasi mesin likuidasi Binance: maintenance margin tier, funding, slippage, order book, mark-price liquidation, dan diskon VIP / BNB belum dimodelkan. TP / SL memakai harga tick untuk memeriksa pemicu. Harga keluar, fee close, dan hasil saldo memakai **level TP / SL yang tercapai**.
 
 Default taker 0,05% untuk entry dan close mengacu pada [penjelasan biaya resmi Binance](https://www.binance.com/en/support/faq/detail/360033544231), diperiksa 8 Desember 2026. Entry simulator adalah eksekusi segera / market, sehingga memakai tarif taker. Maker reguler 0,02% tidak menjadi default; pengguna dapat mengubah kolom biaya sesuai asumsi yang diinginkan.
 
@@ -158,10 +158,10 @@ wss://fstream.binance.com/market/ws/solusdt@aggTrade
 Stream `aggTrade` memberikan harga transaksi Futures SOLUSDT; bukan spot atau mark price. Referensi: [Binance WebSocket market streams](https://developers.binance.com/en/docs/catalog/core-trading-derivatives-trading-usd-s-m-futures/api/ws-streams/market). Tidak ada harga acak / fallback palsu. Jika jaringan / wilayah memblokir Binance, status menunjukkan kegagalan dan entry tidak diizinkan. Jam perangkat harus benar; pesan yang terlalu lama ditolak.
 
 - Feed reconnect otomatis dengan jeda 1–30 detik.
-- Harga dianggap kedaluwarsa setelah 15 detik tanpa tick valid. Posisi ditutup menggunakan harga valid terakhir; alasannya dicatat. Sistem, service, dan pemantauan signal tetap ON untuk mencoba kembali. Entry baru ditolak selama harga belum segar.
-- Setelah koneksi pulih, feed dan signal melanjutkan otomatis. Posisi yang ditutup tidak dibuka kembali; tidak ada entry otomatis.
-- Web: `pagehide` menutup posisi dan menyimpan saldo saat tab ditutup / navigasi normal. Timer / socket browser dapat ditangguhkan ketika tab di latar; web tidak menjanjikan eksekusi latar seperti aplikasi native. Jeda feed yang terdeteksi diselesaikan dengan snapshot terakhir.
-- **Proses / perangkat mati mendadak tidak dapat menjalankan kode penutupan pada saat mati.** Snapshot disimpan setiap 5 detik, setelah perubahan pengguna, dan segera ketika TP / SL menutup posisi. Saat runtime dimuat ulang, semua posisi yang masih terbuka di snapshot ditutup dengan harga snapshot, alasan `PEMULIHAN · HARGA TERAKHIR`. Android melanjutkan pemantauan bila service aktif dijalankan ulang oleh sistem; membuka aplikasi biasa setelah force-stop/reboot tetap OFF. Ini adalah kebijakan rekonsiliasi simulasi, bukan bukti harga pasar saat perangkat mati. Snapshot terakhir dapat tertinggal sampai sekitar 5 detik.
+- Harga kedaluwarsa setelah 15 detik tanpa tick valid. Saat koneksi terputus, posisi tetap terbuka dan entry baru menunggu harga segar.
+- Saat koneksi pulih, tick valid pertama memicu TP / SL jika harga sudah mencapai atau melewati batas. Posisi tanpa TP / SL tetap terbuka. Pemeriksaan margin dilanjutkan pada tick berikutnya.
+- Web menyimpan sesi saat `pagehide`. Browser dapat menangguhkan timer dan socket saat tab berada di latar.
+- Snapshot disimpan setiap 5 detik, setelah perubahan pengguna, dan segera saat posisi ditutup otomatis. Saat aplikasi dibuka kembali, posisi dan status ON / OFF dipulihkan. Sesi ON menunggu harga live pertama untuk memeriksa TP / SL. Sesi OFF menunggu pengguna menyalakan sistem.
 
 ## Penyimpanan dan grafik
 
@@ -203,7 +203,7 @@ Task/task1.md                              spesifikasi awal
 
 Tes ledger mencakup fee dan konservasi saldo, long / short bersamaan, kedua arah TP / SL, gap harga, isolated margin, reset / arsip, serialisasi / pemulihan, validasi order, pembekuan kurs / biaya, OFF, serta retensi ekuitas. Tes tambahan memeriksa kesetaraan modal / notional, persentase dari saldo tersisa, maksimum sesudah fee, konversi ROI long/short dengan fee asimetris, trigger TP/SL persen, format Rupiah, serta pembacaan arsip lama. Test report: `core/build/reports/tests/jvmTest/index.html`.
 
-Untuk memastikan alur di perangkat, coba isi saldo → ON → dua entry → ubah TP / SL → close → OFF → ganti saldo → buka arsip; lalu tutup aplikasi paksa saat posisi terbuka dan cek alasan pemulihan saat dibuka ulang. Perilaku baterai latar tetap perlu diperiksa pada ponsel yang akan digunakan karena tiap vendor dapat membatasi service.
+Untuk memastikan alur di perangkat, coba isi saldo → ON → dua entry → ubah TP / SL → close → OFF → ganti saldo → buka arsip; lalu tutup aplikasi paksa saat posisi terbuka dan cek posisi dan TP / SL setelah harga live kembali. Perilaku baterai latar tetap perlu diperiksa pada ponsel yang akan digunakan karena tiap vendor dapat membatasi service.
 
 ## Referensi merah di Android Studio walaupun build berhasil
 

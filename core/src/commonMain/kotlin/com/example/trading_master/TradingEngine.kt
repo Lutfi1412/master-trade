@@ -55,7 +55,7 @@ class TradingEngine(initial: TradingState = TradingState()) {
 
     fun reset(amount: Double, now: Long) {
         require(amount.isFinite() && amount > 0 && amount <= 1e15) { "Saldo harus > 0 dan maksimal 1.000 triliun." }
-        stop(now, "RESET SALDO")
+        state.positions.toList().forEach { close(it.id, now, "RESET SALDO") }
         val previous = state
         val history = if (previous.initialized) previous.history + SessionRecord(
             previous.startedAt, now, previous.deposit, previous.wallet, previous.closed, previous.equity, previous.fx
@@ -66,21 +66,23 @@ class TradingEngine(initial: TradingState = TradingState()) {
             history = history, signals = previous.signals, equity = listOf(Sample(now, previous.price, amount, 0.0)))
     }
 
-    fun fresh(now: Long) = state.price > 0 && now - state.tickAt in 0..15_000
+    private var feedConnected = false
+
+    fun fresh(now: Long) = feedConnected && state.price > 0 && now - state.tickAt in 0..15_000
+
     fun start(now: Long) {
         require(state.initialized) { "Isi saldo simulasi terlebih dahulu." }
         require(fresh(now)) { "Tunggu harga live Binance sebelum menyalakan simulasi." }
         state = state.copy(running = true)
+        checkExits(now, previousPrice = null)
     }
-    fun stop(now: Long, reason: String = "SISTEM OFF") {
-        state.positions.toList().forEach { close(it.id, now, reason) }
+
+    fun stop() {
         state = state.copy(running = false)
     }
-    fun recover(now: Long) = stop(now, "PEMULIHAN · HARGA TERAKHIR")
 
-    /** Reconcile exposed positions while keeping user-requested monitoring enabled. */
-    fun interruptFeed(now: Long, reason: String) {
-        state.positions.toList().forEach { close(it.id, now, reason) }
+    fun interruptFeed() {
+        feedConnected = false
     }
 
     fun open(side: Side, margin: Double, leverage: Int, now: Long, tp: Double? = null, sl: Double? = null) {
@@ -111,26 +113,37 @@ class TradingEngine(initial: TradingState = TradingState()) {
     }
     fun close(id: Long, now: Long, reason: String = "MANUAL") {
         val p = state.positions.firstOrNull { it.id == id } ?: return
-        val price = state.price.takeIf { it > 0 } ?: p.entry
+        settle(p, state.price.takeIf { it > 0 } ?: p.entry, now, reason)
+    }
+
+    private fun settle(p: Position, price: Double, now: Long, reason: String) {
         val net = p.profit(price)
         val closed = p.copy(closedAt = now, exit = price, net = net, reason = reason,
             samples = p.samples + Sample(now, price, net, p.roi(price)))
         state = state.copy(wallet = max(0.0, state.wallet + p.settlement(price)),
-            positions = state.positions.filterNot { it.id == id }, closed = state.closed + closed)
+            positions = state.positions.filterNot { it.id == p.id }, closed = state.closed + closed)
         recordEquity(now, true)
     }
+    private fun checkExits(now: Long, previousPrice: Double?) {
+        val price = state.price
+        state.positions.toList().forEach { p ->
+            val direction = if (p.side == Side.LONG) 1 else -1
+            when {
+                p.tp != null && direction * (price - p.tp) >= 0 -> settle(p, p.tp, now, "TAKE PROFIT")
+                p.sl != null && direction * (price - p.sl) <= 0 -> settle(p, p.sl, now, "STOP LOSS")
+                previousPrice != null && p.settlement(price) <= -p.margin &&
+                    p.settlement(previousPrice) > -p.margin -> settle(p, price, now, "MARGIN HABIS")
+            }
+        }
+    }
+
     fun tick(price: Double, now: Long) {
         if (!price.isFinite() || price <= 0 || now < state.tickAt) return
+        val previousPrice = state.price.takeIf { fresh(now) }
+        feedConnected = true
         state = state.copy(price = price, tickAt = now)
-        state.positions.toList().forEach { p ->
-            val reason = when {
-                p.gross(price) - p.exitFee(price) <= -p.margin -> "MARGIN HABIS"
-                p.tp != null && (if (p.side == Side.LONG) price >= p.tp else price <= p.tp) -> "TAKE PROFIT"
-                p.sl != null && (if (p.side == Side.LONG) price <= p.sl else price >= p.sl) -> "STOP LOSS"
-                else -> null
-            }
-            if (reason != null) close(p.id, now, reason)
-        }
+        if (!state.running) return
+        checkExits(now, previousPrice)
         state = state.copy(positions = state.positions.map { p ->
             val value = p.profit(price)
             val shouldSample = now - (p.samples.lastOrNull()?.time ?: 0) >= 20_000 ||

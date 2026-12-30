@@ -165,7 +165,7 @@ internal enum class UiIcon { MENU, HOME, SIGNAL, SETTINGS, WALLET, CLOSE, DOWNLO
                     Column(horizontalAlignment = Alignment.End) {
                         Text(if (running) "SISTEM ON" else "SISTEM OFF", fontSize = 9.sp, letterSpacing = .5.sp, color = if (running) Up else Muted)
                         Switch(checked = running, onCheckedChange = { TradingRuntime.toggle() }, enabled = !TradingRuntime.blocked,
-                            modifier = Modifier.height(36.dp).semantics { contentDescription = "ON/OFF semua modul; OFF menutup posisi" },
+                            modifier = Modifier.height(36.dp).semantics { contentDescription = "ON/OFF semua modul; OFF menjeda pemantauan dan menyimpan posisi" },
                             colors = SwitchDefaults.colors(checkedTrackColor = Up, checkedThumbColor = Bg, uncheckedTrackColor = Panel, uncheckedBorderColor = Line))
                     }
                 }

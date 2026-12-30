@@ -33,7 +33,7 @@ class SimulationService : Service() {
             .setSmallIcon(android.R.drawable.ic_menu_sort_by_size).setContentTitle("Tradingmaster · simulasi ON")
             .setContentText("Memantau simulasi SOL, TP/SL, dan signal BTC/SOL di latar belakang.")
             .setContentIntent(open).setOngoing(true)
-            .addAction(Notification.Action.Builder(null, "Matikan & close semua", stop).build()).build()
+            .addAction(Notification.Action.Builder(null, "Matikan & simpan posisi", stop).build()).build()
         startForeground(1, notification)
         wakeLock = getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Tradingmaster:simulation")
         wakeLock?.setReferenceCounted(false)
@@ -41,7 +41,7 @@ class SimulationService : Service() {
     }
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == "STOP") {
-            TradingRuntime.stop("DIHENTIKAN DARI NOTIFIKASI")
+            TradingRuntime.stop()
             stopSelf()
             return START_NOT_STICKY
         }
@@ -53,9 +53,11 @@ class SimulationService : Service() {
             try {
                 TradingRuntime.boot()
                 if (TradingRuntime.blocked) {
-                    TradingRuntime.stop("PEMULIHAN GAGAL")
+                    TradingRuntime.stop()
                     stopSelf()
-                } else if (!TradingRuntime.state.running) TradingRuntime.resumeMonitoring()
+                } else if (!TradingRuntime.state.running) {
+                    stopSelf()
+                }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 Log.e("SimulationService", "Pemulihan pemantauan gagal", e)
